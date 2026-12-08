@@ -52,9 +52,9 @@ them well: with weaker models, traditional harnesses still do better ([Results](
 
 ## Install
 
-Supported platforms: **macOS and Linux**. The CLI and web interface also run in Linux under WSL2.
-**Native Windows: coming soon.** Desktop builds target macOS (Apple Silicon and Intel) and Linux (x64);
-see [desktop/README.md](desktop/README.md) for build details.
+This fork includes a [native Windows desktop preview](windows/README.md): a WPF interface for the Freehand
+harness in WSL2. The upstream CLI and web interface run on macOS and Linux, including Linux under WSL2.
+For the macOS and Linux desktop builds, see [desktop/README.md](desktop/README.md).
 
 On macOS or Linux:
 

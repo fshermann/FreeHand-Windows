@@ -1,0 +1,64 @@
+<Window x:Class="Freehand.Windows.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Freehand" Icon="Assets/Icon.png"
+        Width="1100" Height="740" MinWidth="680" MinHeight="480" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" FontSize="14" Foreground="#18181B" Background="White" PreviewKeyDown="Shortcut">
+  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="215"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Border Background="#F7F7F8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,1,0" Padding="14,22,14,14">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top">
+          <Image Source="Assets/Logo.png" Width="110" HorizontalAlignment="Left" Margin="6,0,0,24"
+                 AutomationProperties.Name="Freehand"/>
+          <Button x:Name="NewButton" HorizontalContentAlignment="Stretch" Click="NewChat" Background="#EAEAEC"
+                  ToolTip="New conversation (Ctrl+N)"><DockPanel><TextBlock DockPanel.Dock="Right" Text="Ctrl N"
+                  FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+            <TextBlock Text="＋  New conversation" FontWeight="SemiBold"/></DockPanel></Button>
+          <TextBlock Text="Conversations" Foreground="{StaticResource Muted}" FontSize="12" Margin="8,24,0,6"/>
+        </StackPanel>
+        <Button DockPanel.Dock="Bottom" Content="ⓘ   Harness setup" HorizontalContentAlignment="Left" Click="Setup"/>
+        <ListBox x:Name="Chats" Background="Transparent" BorderThickness="0" DisplayMemberPath="Title"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Conversations"
+                 SelectionChanged="SelectChat"/>
+      </DockPanel>
+    </Border>
+    <Grid Grid.Column="1" Margin="26,16"><Grid.RowDefinitions><RowDefinition Height="Auto"/>
+      <RowDefinition/><RowDefinition Height="Auto"/><RowDefinition x:Name="LowerSpace"/></Grid.RowDefinitions>
+      <DockPanel LastChildFill="True">
+        <Button x:Name="Project" DockPanel.Dock="Right" Content="Choose folder…" Click="PickFolder"
+                Background="#F7F7F8" ToolTip="Start a conversation in a local project folder"/>
+        <StackPanel VerticalAlignment="Center"><TextBlock x:Name="Crumb" FontSize="11" Foreground="{StaticResource Muted}"/>
+          <TextBlock x:Name="Heading" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+      </DockPanel>
+      <StackPanel x:Name="Welcome" Grid.Row="1" VerticalAlignment="Bottom" Margin="10,10,10,28">
+        <Image Source="Assets/Logo.png" Width="255" AutomationProperties.Name="Freehand"/>
+        <Image Source="Assets/Tagline.png" Width="310" Margin="0,12,0,14"
+               AutomationProperties.Name="Give the model a freehand!"/>
+        <TextBlock x:Name="ContextLabel" HorizontalAlignment="Center" Foreground="{StaticResource Muted}"/>
+      </StackPanel>
+      <ScrollViewer x:Name="Log" Grid.Row="1" Margin="0,12" VerticalScrollBarVisibility="Auto">
+        <ItemsControl x:Name="Messages" MaxWidth="740" AutomationProperties.Name="Transcript">
+          <ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="4,8,4,14">
+            <TextBlock Text="{Binding Speaker}" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource Muted}"/>
+            <TextBox Text="{Binding Text, Mode=OneWay}" IsReadOnly="True" IsReadOnlyCaretVisible="True" BorderThickness="0"
+                     Background="Transparent" Padding="0" TextWrapping="Wrap" Margin="0,5,0,0"/>
+          </StackPanel></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+      <StackPanel Grid.Row="2" MaxWidth="740">
+        <Border BorderBrush="#CCCCD2" BorderThickness="1" CornerRadius="16" Padding="14,12,9,8">
+          <StackPanel><Grid>
+            <TextBlock x:Name="Placeholder" Text="Ask anything, or describe a task" IsHitTestVisible="False"
+                       Foreground="{StaticResource Muted}" Margin="2,1,0,0"/>
+            <TextBox x:Name="Input" AcceptsReturn="True" Background="Transparent" BorderThickness="0" Padding="0"
+                     AutomationProperties.Name="Message" TextWrapping="Wrap" MinLines="2" MaxLines="5"
+                     VerticalScrollBarVisibility="Auto" TextChanged="InputChanged" PreviewKeyDown="InputKey"/>
+          </Grid><Button x:Name="Send" HorizontalAlignment="Right" Background="#222226" Foreground="White" Content="↑"
+                         FontSize="18" Width="33" Height="33" Padding="0" Click="Submit" ToolTip="Send (Enter)"
+                         AutomationProperties.Name="Send message"/></StackPanel>
+        </Border>
+        <TextBlock x:Name="Status" FontSize="12" Margin="2,8" Foreground="{StaticResource Muted}"
+                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>
