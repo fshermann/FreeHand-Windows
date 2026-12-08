@@ -1,0 +1,18 @@
+name: Native Windows CLI and desktop
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: uv tool install --editable . --python 3.12
+      - run: uv run --isolated --extra dev --python 3.12 pytest -q tests/test_windows_cli.py
+      - run: dotnet run --project windows/Checks -c Release -- --cli

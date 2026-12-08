@@ -16,13 +16,8 @@ import uuid
 from pathlib import Path
 from typing import Any, Iterator
 
-try:
-    import fcntl
-except ImportError:
-    fcntl = None  # type: ignore[assignment]
-
 from freehand import modelmetadata
-from freehand.runtime import auth, providers
+from freehand.runtime import auth, host, providers
 from freehand.runtime.agent import DEFAULT_CONFIG, base_model
 
 PROMPT = Path(__file__).resolve().parent / "prompt.md"
@@ -219,14 +214,8 @@ def _settings_lock() -> Iterator[None]:
     """Serialize config.json / models.json read-modify-write across concurrent CLI and Web processes."""
     home = auth.home()
     home.mkdir(parents=True, exist_ok=True)
-    with open(home / "config.lock", "a+") as f:
-        if fcntl:
-            fcntl.flock(f, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            if fcntl:
-                fcntl.flock(f, fcntl.LOCK_UN)
+    with host.locked(home / "config.lock"):
+        yield
 
 
 def _atomic_write_json(path: Path, data: Any) -> None:
@@ -686,7 +675,7 @@ def all_sessions() -> list[dict[str, Any]]:
 
 def find(prefix: str) -> Path | None:
     root = sessions_dir()
-    matches = [d for d in root.iterdir() if d.is_dir() and d.name.startswith(prefix)] if root.is_dir() else []
+    matches = [d for d in root.iterdir() if d.is_dir() and not d.name.startswith(".") and d.name.startswith(prefix)] if root.is_dir() else []
     return matches[0] if len(matches) == 1 else None
 
 
@@ -745,16 +734,11 @@ def fork(d: Path, items: list[dict[str, Any]] | None = None, messages: list[dict
 def trash(d: Path) -> Path:
     """Take a session out of every list by moving it to trash/ under Freehand's home (as the web's delete does):
     not deleted, so a mistake can be undone by moving it back. Refused while a turn runs in it elsewhere."""
-    import fcntl
-    # Taken even when no turn has made the lock file yet (a branch that never ran), and held until the folder has
-    # moved: a turn starting meanwhile in another Freehand is refused instead of writing into it.
-    (d / ".state").mkdir(exist_ok=True)
-    with open(d / ".state" / "session.lock", "a+") as f:
+    with contextlib.ExitStack() as stack:
         try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            stack.enter_context(host.locked(host.session_lock(d), wait=False))
         except BlockingIOError:
-            raise RuntimeError("the model is working in that session in another Freehand; stop it there "
-                               "first") from None
+            raise RuntimeError("the model is working in that session in another Freehand; stop it there first") from None
         return _move_to_trash(d)
 
 
@@ -981,7 +965,8 @@ def environment(cwd: Path) -> str:
     system = platform.system()
     os_name = f"macOS {platform.mac_ver()[0]}" if system == "Darwin" else f"{system} {platform.release()}"
     shell = Path(os.environ.get("SHELL") or "sh").name
-    lines = [f"cwd: {cwd}", f"os: {os_name} ({platform.machine()})", f"shell: {shell} (commands run in bash -lc)",
+    shell_note = "Windows PowerShell" if os.name == "nt" else f"{shell} (commands run in bash -lc)"
+    lines = [f"cwd: {cwd}", f"os: {os_name} ({platform.machine()})", f"shell: {shell_note}",
              f"date: {time.strftime('%Y-%m-%d')}"]
     root = git_root(cwd)
     if root:

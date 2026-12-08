@@ -6,7 +6,6 @@ A separate process group per server lets cancellation stop HTTP requests as well
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import json
 import os
 import queue
@@ -223,6 +222,7 @@ class Broker:
         state.mkdir(exist_ok=True)
         self.lease = (state / "acp.lock").open("a")
         try:
+            import fcntl  # POSIX ACP service only; ordinary CLI MCP clients also import this module
             fcntl.flock(self.lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             self.lease.close()

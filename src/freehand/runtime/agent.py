@@ -31,7 +31,6 @@ import os
 import random
 import re
 import shutil
-import signal
 import socket
 import ssl
 import subprocess
@@ -45,12 +44,8 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-try:
-    import fcntl
-except ImportError:
-    fcntl = None  # type: ignore[assignment]
-
 try:                                   # imported as freehand.runtime.agent
+    from . import host
     from . import auth as _auth
     from . import providers as _providers
     from . import compaction as _compaction
@@ -59,6 +54,7 @@ try:                                   # imported as freehand.runtime.agent
     from . import calltrace as _trace
 except ImportError:                    # run as a script (container mode): its own directory holds the siblings
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import host
     import auth as _auth  # noqa: E402
     import providers as _providers  # noqa: E402
     import compaction as _compaction  # noqa: E402
@@ -273,6 +269,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
 def tool_specs(user: str = "root") -> list[dict[str, Any]]:
     """The one tool, bash. Its description names the account commands run as (root in most task containers)."""
     specs = _tool_specs(user)
+    if os.name == "nt":
+        specs[0]["description"] = (f"Run a Windows PowerShell command as {user} in the configured working directory. "
+                                   "Use PowerShell syntax, not Bash. Returns combined output and the exit code; "
+                                   "timeout_s stops the process tree.")
     params = specs[0]["parameters"]
     params["properties"]["description"] = {
         "type": "string",
@@ -800,7 +800,7 @@ class Agent:
             proc, resp, abort = self._proc, self._resp, self._abort
         if proc is not None:
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
+                host.kill_tree(proc)
             except (ProcessLookupError, PermissionError):
                 pass
         if abort is not None:
@@ -1510,19 +1510,18 @@ class Agent:
             if blocked:
                 return f"bash: blocked by hook: {blocked}"
         t1 = now()
-        shell = shutil.which("bash") or shutil.which("sh") or "bash"
         with open(outfile, "wb") as f:
             f.write(f"$ {cmd}\n".encode())
             f.flush()
-            argv = [shell, "-lc", cmd]
+            argv = host.command(cmd)
             p = subprocess.Popen(argv, cwd=cwd, stdout=f, stderr=subprocess.STDOUT,
-                                 stdin=subprocess.DEVNULL, start_new_session=True, env=env)
+                                 stdin=subprocess.DEVNULL, env=env, **host.process_options())
             with self._cancel_lock:
                 self._proc = p
                 cancelled = self._cancel.is_set()
             if cancelled:
                 try:
-                    os.killpg(p.pid, signal.SIGKILL)
+                    host.kill_tree(p)
                 except (ProcessLookupError, PermissionError):
                     pass
             killed = False
@@ -1530,7 +1529,7 @@ class Agent:
                 rc = p.wait(timeout=timeout)
             except KeyboardInterrupt:          # the person interrupted: the command's own session never sees Ctrl-C
                 try:
-                    os.killpg(p.pid, signal.SIGKILL)
+                    host.kill_tree(p)
                 except ProcessLookupError:
                     pass
                 p.wait()
@@ -1538,7 +1537,7 @@ class Agent:
             except subprocess.TimeoutExpired:
                 killed = True
                 try:
-                    os.killpg(p.pid, signal.SIGKILL)
+                    host.kill_tree(p)
                 except ProcessLookupError:
                     pass
                 rc = p.wait()
@@ -1572,19 +1571,12 @@ class Agent:
     @contextlib.contextmanager
     def _session_lock(self) -> Iterator[None]:
         """Advisory lock per session directory so two processes (e.g. CLI and Web) cannot corrupt one session."""
-        if fcntl is None:
-            yield
-            return
-        self.state_dir.mkdir(parents=True, exist_ok=True)
-        with open(self.state_dir / "session.lock", "a+") as f:
+        with contextlib.ExitStack() as stack:
             try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                stack.enter_context(host.locked(host.session_lock(self.h), wait=False))
             except BlockingIOError:
                 raise SessionBusy(f"session {self.h.name} is already running in another Freehand process") from None
-            try:
-                yield
-            finally:
-                fcntl.flock(f, fcntl.LOCK_UN)
+            yield
 
     # ---- loop ----------------------------------------------------------------------------------------------------------- #
     def status_line(self) -> str:

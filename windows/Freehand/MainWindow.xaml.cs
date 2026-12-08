@@ -13,7 +13,7 @@ namespace Freehand.Windows;
 
 public partial class MainWindow : Window
 {
-    readonly IHarness harness = new WslHarness();
+    readonly IHarness harness = new NativeHarness();
     readonly ConversationStore store = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Freehand.Windows"));
     readonly ObservableCollection<Conversation> chats = [];
@@ -81,6 +81,11 @@ public partial class MainWindow : Window
     {
         string prompt = Input.Text.Trim();
         if (busy || prompt.Length == 0) return;
+        if (current.SessionId != null && !current.NativeSession)
+        {
+            Alert("This transcript belongs to the earlier WSL backend. Start a new conversation to use Windows.");
+            return;
+        }
         busy = true;
         Input.Clear();
         current.Messages.Add(new Message("You", prompt));
@@ -94,6 +99,7 @@ public partial class MainWindow : Window
             string folder = store.Workspace(current);
             if (current.Folder == null) Directory.CreateDirectory(folder);
             var reply = await harness.SendAsync(folder, current.SessionId, prompt);
+            current.NativeSession = true;
             current.SessionId = reply.SessionId ?? current.SessionId;
             current.Messages.Add(new Message("Freehand", reply.Text));
             Status.Text = "Ready";
@@ -133,14 +139,14 @@ public partial class MainWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         if (busy) e.Cancel = MessageBox.Show(this,
-            "A turn is running in WSL. Closing the window may leave it running without saving the reply. Close anyway?",
+            "A turn is running. Closing the window may leave it running without saving the reply. Close anyway?",
             "Freehand", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes;
         base.OnClosing(e);
     }
 
     void Alert(string message) => MessageBox.Show(this, message, "Freehand", MessageBoxButton.OK);
     void Setup(object sender, RoutedEventArgs e) => Alert(
-        "In your default WSL2 distribution, install Freehand, then run freehand login and freehand --version. " +
+        "Open PowerShell and run freehand login. Check the Windows CLI with freehand --version. " +
         "The app uses that account; it never asks for an API key.\n\n" +
         "Without a project, each conversation gets a separate local folder. " +
         "Choose a folder to let Freehand work there with your permissions. This is not a sandbox.");

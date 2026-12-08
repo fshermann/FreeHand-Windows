@@ -52,8 +52,8 @@ them well: with weaker models, traditional harnesses still do better ([Results](
 
 ## Install
 
-This fork includes a [native Windows desktop preview](windows/README.md): a WPF interface for the Freehand
-harness in WSL2. The upstream CLI and web interface run on macOS and Linux, including Linux under WSL2.
+This fork includes a [native Windows CLI and desktop app](windows/README.md). Run `freehand` from PowerShell
+or Windows Terminal; the WPF app uses the same Windows harness. No WSL or Bash is required. The upstream CLI and web interface run on macOS and Linux, including Linux under WSL2.
 For the macOS and Linux desktop builds, see [desktop/README.md](desktop/README.md).
 
 On macOS or Linux:

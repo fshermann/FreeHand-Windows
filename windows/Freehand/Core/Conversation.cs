@@ -12,6 +12,7 @@ public sealed class Conversation
 {
     public Guid Id { get; init; } = Guid.NewGuid();
     public string? Folder { get; set; }
+    public bool NativeSession { get; set; }
     public string? SessionId { get; set; }
     public ObservableCollection<Message> Messages { get; init; } = [];
     public string Title => Messages.FirstOrDefault()?.Text.Split('\n')[0] ?? "New conversation";

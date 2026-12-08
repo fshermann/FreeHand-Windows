@@ -29,30 +29,30 @@ try
     chat.Folder = root;
     Check(store.Workspace(chat) == root, "explicit project folder");
 
-    var command = WslHarness.Command(root, "session-1");
+    var command = NativeHarness.Command(root, "session-1");
     Check(command.ArgumentList.TakeLast(4).SequenceEqual(new[] { "-p", "-", "--resume", "session-1" }), "resume args");
-    var (reply, failed) = await WslHarness.ReadResult(new StringReader("""
+    var (reply, failed) = await NativeHarness.ReadResult(new StringReader("""
         login banner
         {"type":"text","text":"partial"}
         {"type":"result","status":"done","summary":"Hello ☀","session":"/tmp/sessions/s1"}
         """));
     Check(!failed && reply == new Reply("Hello ☀", "s1"), "final reply and session extraction");
-    (_, failed) = await WslHarness.ReadResult(new StringReader("{\"type\":\"result\",\"status\":\"error\",\"summary\":\"setup\"}"));
+    (_, failed) = await NativeHarness.ReadResult(new StringReader("{\"type\":\"result\",\"status\":\"error\",\"summary\":\"setup\"}"));
     Check(failed, "CLI setup error");
-    Check((await WslHarness.ReadResult(new StringReader(""))).Item1 == null, "missing CLI response");
+    Check((await NativeHarness.ReadResult(new StringReader(""))).Item1 == null, "missing CLI response");
 
-    if (args.Contains("--wsl"))
+    if (args.Contains("--cli"))
     {
         // Same launcher, cwd, and argument forwarding as a turn, but never contacts a model.
-        var probe = WslHarness.Command(Environment.CurrentDirectory, null);
-        for (int i = 0; i < 3; i++) probe.ArgumentList.RemoveAt(probe.ArgumentList.Count - 1);
+        var probe = NativeHarness.Command(Environment.CurrentDirectory, null);
+        probe.ArgumentList.Clear();
         probe.ArgumentList.Add("--version");
         using var p = Process.Start(probe)!;
         p.StandardInput.Close();
         var stdout = p.StandardOutput.ReadToEndAsync();
         var stderr = p.StandardError.ReadToEndAsync();
         await Task.WhenAll(stdout, stderr, p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20)));
-        Check(p.ExitCode == 0 && stdout.Result.Contains("freehand "), "live WSL CLI version probe");
+        Check(p.ExitCode == 0 && stdout.Result.Contains("freehand "), "native CLI version probe");
     }
 }
 finally { if (Directory.Exists(root)) Directory.Delete(root, true); }

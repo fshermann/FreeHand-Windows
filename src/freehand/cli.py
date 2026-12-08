@@ -15,7 +15,7 @@ from typing import Any
 
 from freehand import __version__
 from freehand.runtime import agent as runtime
-from freehand.runtime import auth, providers
+from freehand.runtime import auth, host, providers
 
 PROMPT = Path(__file__).resolve().parent / "prompt.md"
 DIST = "freehand-ai"                 # the distribution name; the command and the package are called freehand
@@ -503,7 +503,9 @@ def cmd_check(args: argparse.Namespace) -> int:
         work.mkdir()
         (work / "check_token.txt").write_text("ok\n", encoding="utf-8")
         shutil.copyfile(PROMPT, sdir / "prompt.md")
-        (sdir / "task.md").write_text(sess.context_block(work, project=False) + CHECK_TASK + "\n", encoding="utf-8")
+        task = CHECK_TASK if os.name != "nt" else CHECK_TASK.replace("echo freehand-check && cat",
+                                                                     "Write-Output freehand-check; Get-Content")
+        (sdir / "task.md").write_text(sess.context_block(work, project=False) + task + "\n", encoding="utf-8")
         (sdir / "config.json").write_text(json.dumps({**run_cfg, "workdir": str(work)}), encoding="utf-8")
         agent = runtime.Agent(sdir)
         agent.log_to_stderr = False
@@ -651,7 +653,7 @@ def pick_session(cwd: Path, wanted: str | None, latest: bool) -> Path | None:
     from freehand import session
     if wanted:
         root = session.sessions_dir()
-        matches = sorted(d for d in root.iterdir() if d.is_dir() and d.name.startswith(wanted)) if root.is_dir() else []
+        matches = sorted(d for d in root.iterdir() if d.is_dir() and not d.name.startswith(".") and d.name.startswith(wanted)) if root.is_dir() else []
         if len(matches) != 1:
             print(f"No single session matches {wanted!r}." if not matches else f"{wanted!r} is ambiguous.", file=sys.stderr)
             return None
@@ -1005,8 +1007,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     else:
         row(None, "git", "not found (/undo snapshots disabled)")
     # 2. Shell
-    shell_bin = shutil.which("bash") or shutil.which("sh")
-    row(bool(shell_bin), "shell", shell_bin or "neither bash nor sh found on PATH")
+    shell_bin = shutil.which(host.shell())
+    row(bool(shell_bin), "shell", shell_bin or "command shell not found")
     # 3. Credentials & private file permissions
     cfg = session.new_config(Path.cwd(), interactive=True)
     prob = session.credentials_problem(cfg)
@@ -1015,7 +1017,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     home = auth.home()
     for fname in ("auth.json", "web.json"):
         fp = home / fname
-        if fp.exists():
+        if fp.exists() and os.name == "nt":
+            row(None, fname, "uses Windows ACLs; inspect with Get-Acl")
+        elif fp.exists():
             mode = stat.S_IMODE(fp.stat().st_mode)
             safe = (mode & 0o077) == 0
             row(safe, fname, f"mode {oct(mode)}" + ("" if safe else f" (too open; run `chmod 600 {fp}`)"))
@@ -1166,16 +1170,11 @@ def cmd_update(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     raw = sys.argv[1:] if argv is None else list(argv)
-    if sys.platform == "win32" and not any(a in ("-h", "--help", "--version") for a in raw):
-        print(
-            "Freehand does not run natively on Windows yet (it requires POSIX bash).\n"
-            "Run Freehand inside WSL2 instead:\n"
-            "  1. PowerShell: wsl --install\n"
-            "  2. Inside WSL2: "
-            "curl -LsSf https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh | sh",
-            file=sys.stderr,
-        )
-        return 2
+    if os.name == "nt":
+        # Win32 consoles already use Unicode; redirected handles (desktop, scripts) use the same UTF-8 protocol.
+        for stream in (sys.stdin, sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure") and not stream.isatty():
+                stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(prog="freehand", description="An agent harness that leaves the decisions to the model. "
                                      "Run without a command for an interactive session in the current directory.")
     parser.add_argument("--version", action="version", version=f"freehand {__version__}")
@@ -1305,7 +1304,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--effort", default="low", choices=["low", "medium", "high"], help="reasoning effort (default low)")
     p.set_defaults(func=cmd_check)
     commands = set(sub.choices)
-    rest, first = first_message(sys.argv[1:] if argv is None else list(argv), commands)
+    rest, first = first_message(raw, commands)
     args = parse(parser, rest)
     args.first = first
     if first is not None and args.task is not None:
@@ -1318,6 +1317,10 @@ def main(argv: list[str] | None = None) -> int:
         print(exc, file=sys.stderr)
         return 2
     if args.command:
+        if os.name == "nt" and args.command in ("web", "acp"):
+            print(f"The {args.command} service requires Unix. Use the native Windows CLI or desktop app.",
+                  file=sys.stderr)
+            return 2
         return int(args.func(args))
     cwd = Path.cwd()
     overrides = {k: v for k, v in (("model", args.session_model), ("reasoning_effort", args.session_effort),
